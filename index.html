@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Laboratorio Virtual IEMS - Densidad</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.1/p5.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* Evita que la página rebote al arrastrar */
+            background-color: #f0f0f0;
+            font-family: sans-serif;
+            touch-action: none; /* Crucial para que el celular no confunda arrastre con scroll */
+        }
+        canvas {
+            display: block;
+        }
+        /* Estilo para que los inputs se vean bien en el celular */
+        input {
+            font-size: 16px !important; /* Evita el zoom automático de iOS */
+            padding: 8px;
+            border: 2px solid #ccc;
+            border-radius: 5px;
+            text-align: center;
+        }
+        button {
+            padding: 10px;
+            background-color: #003c96;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<script>
+let inputNombre, inputMatricula, botonInicio;
+let volSolidos = [];
+let pasoActual = 0;
+let objetoX, objetoY, probetaX, probetaY, balanzaX, balanzaY;
+let arrastrando = false;
+let enProbeta = false;
+let estado = "REGISTRO"; 
+
+let volAguaInicial = 100.0; 
+let densidadAluminio = 2.7;
+let escala; 
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  actualizarEscala();
+  
+  // Posicionamos los elementos HTML
+  inputNombre = createInput('');
+  inputNombre.size(width * 0.7);
+  inputNombre.position(width * 0.15, height * 0.35);
+  
+  inputMatricula = createInput('');
+  inputMatricula.size(width * 0.7);
+  inputMatricula.position(width * 0.15, height * 0.5);
+  
+  botonInicio = createButton('INICIAR PRÁCTICA DE SÓLIDOS');
+  botonInicio.size(width * 0.6);
+  botonInicio.position(width * 0.2, height * 0.65);
+  botonInicio.mousePressed(iniciarActividad);
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+  actualizarEscala();
+}
+
+function actualizarEscala() {
+  escala = width < 600 ? map(width, 320, 600, 0.6, 0.8) : 1.0;
+}
+
+function iniciarActividad() {
+  let nombre = inputNombre.value().trim();
+  if (nombre.length > 0) {
+    let letras = (nombre.match(/[a-zñáéíóúü]/gi) || []).length;
+    let vBase = letras * 1.5;
+    volSolidos = [vBase, vBase * 1.8, vBase * 2.2, vBase * 2.8, vBase * 3.5];
+    
+    inputNombre.hide();
+    inputMatricula.hide();
+    botonInicio.hide();
+    estado = "SIMULACION";
+    resetearPosiciones();
+  } else {
+    alert("Por favor, ingresa tu nombre.");
+  }
+}
+
+function draw() {
+  if (estado === "REGISTRO") {
+    background(245);
+    fill(120, 0, 0); textAlign(CENTER); textStyle(BOLD);
+    textSize(20 * escala); text("IEMS PLANTEL XOCHIMILCO", width/2, height * 0.15);
+    fill(30); textSize(18 * escala);
+    text("PARTE 2: DENSIDAD DE SÓLIDOS", width/2, height * 0.23);
+    textStyle(NORMAL); textSize(14 * escala);
+    text("Nombre del Estudiante:", width/2, height * 0.32);
+    text("Matrícula:", width/2, height * 0.47);
+  } else {
+    background(235, 238, 240); 
+    // Escenario
+    noStroke(); fill(255, 253, 208); 
+    rect(0, height * 0.7, width, height * 0.3);
+    fill(240, 230, 190); rect(0, height * 0.7, width, 10);
+    
+    // UI
+    fill(50); noStroke(); textAlign(LEFT);
+    textSize(11 * escala); text("IEMS XOCHIMILCO - SÓLIDOS", 15, 25);
+    fill(0, 80, 180); textStyle(BOLD);
+    text(`MUESTRA ${pasoActual + 1} | Estudiante: ${inputNombre.value().toUpperCase()}`, 15, 45);
+    textStyle(NORMAL);
+
+    dibujarBalanza(balanzaX, balanzaY);
+    
+    let volAMostrar = enProbeta ? (volAguaInicial + volSolidos[pasoActual]) : volAguaInicial;
+    dibujarProbeta(probetaX, probetaY, volAMostrar, false);
+
+    if (arrastrando) {
+      let tX = (touches.length > 0 ? touches[0].x : mouseX);
+      let tY = (touches.length > 0 ? touches[0].y : mouseY);
+      objetoX = tX;
+      objetoY = tY;
+      enProbeta = false; 
+    }
+
+    dibujarSolido(objetoX, objetoY, volSolidos[pasoActual]);
+    dibujarBotonSiguiente();
+
+    // Lupa (activa al estar cerca de la probeta)
+    let dProbeta = dist(mouseX, mouseY, probetaX + 35*escala, probetaY - 175*escala);
+    if (!arrastrando && dProbeta < 180 * escala) {
+      dibujarLupa(mouseX, mouseY, volAMostrar);
+    }
+  }
+}
+
+function dibujarBalanza(x, y) {
+  push();
+  translate(x, y); scale(escala);
+  fill(180); rect(-100, 0, 200, 60, 5);
+  fill(20, 40, 20); rect(-70, 15, 140, 30);
+  let masa = (dist(objetoX, objetoY, x, y) < 80 * escala && !enProbeta) ? volSolidos[pasoActual] * densidadAluminio : 0;
+  fill(100, 255, 100); textAlign(CENTER); textStyle(BOLD); textSize(18);
+  text(masa.toFixed(2) + " g", 0, 38);
+  pop();
+}
+
+function dibujarSolido(x, y, vol) {
+  push();
+  translate(x, y);
+  fill(150); stroke(50); strokeWeight(2);
+  let h = map(vol, 0, 50, 25, 80) * escala;
+  let w = 32 * escala;
+  rect(-w/2, -h, w, h, 2);
+  fill(180); ellipse(0, -h, w, 6);
+  pop();
+}
+
+function dibujarProbeta(x, y, volTotal, esMagnificada) {
+  let ancho = esMagnificada ? 160 : 70 * escala;
+  let altoT = esMagnificada ? 700 : 350 * escala;
+  push();
+  translate(x, y);
+  let hLiq = map(volTotal, 0, 250, 0, altoT);
+  fill(0, 120, 255, 140); noStroke();
+  rect(0, -hLiq, ancho, hLiq, 0, 0, 5, 5);
+  
+  stroke(30); 
+  for (let i = 0; i <= 250; i += 2) {
+    let yM = map(i, 0, 250, 0, -altoT);
+    if (i % 20 === 0) {
+      strokeWeight(esMagnificada ? 3 : 1.5);
+      line(0, yM, ancho * 0.4, yM);
+      noStroke(); fill(0); textSize(esMagnificada ? 22 : 9 * escala);
+      text(i, ancho * 0.5, yM + 3); stroke(30);
+    } else if (i % 10 === 0) {
+      strokeWeight(1); line(0, yM, ancho * 0.25, yM);
+    }
+  }
+  noFill(); stroke(50); strokeWeight(2);
+  rect(0, -altoT, ancho, altoT, 0, 0, 8, 8);
+  pop();
+}
+
+function dibujarLupa(mx, my, cantidad) {
+  let d = 250 * escala;
+  fill(255); stroke(80); strokeWeight(5);
+  ellipse(mx, my - 130, d, d);
+  push();
+  drawingContext.save();
+  drawingContext.beginPath();
+  drawingContext.arc(mx, my - 130, d/2 - 3, 0, Math.PI * 2);
+  drawingContext.clip();
+  let hLiqNormal = map(cantidad, 0, 250, 0, 350 * escala);
+  dibujarProbeta(mx - 80, (my - 130) + (hLiqNormal * 2), cantidad, true);
+  drawingContext.restore();
+  pop();
+}
+
+function dibujarBotonSiguiente() {
+  let bx = width - (130 * escala) - 15;
+  fill(0, 60, 150); rect(bx, 15, 130 * escala, 40 * escala, 8);
+  fill(255); textAlign(CENTER, CENTER); textSize(11 * escala);
+  text(pasoActual < 4 ? "SIG. SÓLIDO" : "FINALIZAR", bx + (65 * escala), 35 * escala);
+}
+
+function avanzar() {
+  if (pasoActual < 4) { pasoActual++; resetearPosiciones(); }
+  else { alert("¡Práctica finalizada!"); location.reload(); }
+}
+
+function resetearPosiciones() {
+  balanzaX = width * 0.75; balanzaY = height * 0.75;
+  probetaX = width * 0.35; probetaY = height * 0.75;
+  objetoX = width * 0.12; objetoY = height * 0.85;
+  enProbeta = false;
+}
+
+function mousePressed() {
+  if (estado === "SIMULACION") {
+    if (dist(mouseX, mouseY, objetoX, objetoY) < 60 * escala) arrastrando = true;
+    if (mouseX > width - 150 && mouseY < 65) avanzar();
+  }
+}
+
+function mouseReleased() {
+  arrastrando = false;
+  if (mouseX > probetaX && mouseX < probetaX + 70*escala && mouseY < probetaY && mouseY > probetaY - 350*escala) {
+    enProbeta = true; objetoX = probetaX + 35*escala; objetoY = probetaY - 5;
+  }
+}
+
+function touchStarted() { mousePressed(); return false; }
+function touchEnded() { mouseReleased(); return false; }
+</script>
+
+</body>
+</html>
